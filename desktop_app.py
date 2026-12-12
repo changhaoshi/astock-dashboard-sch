@@ -34,7 +34,12 @@ def _resource_root() -> str:
 
 
 def _user_data_dir() -> str:
-    """可写目录：缓存、配置放这里，不能写进 bundle（只读且会被清理）。"""
+    """可写目录：运行日志与 --selftest 报告放这里，不能写进 bundle。
+
+    注意：复盘快照 / 笔记 / 自选等业务数据**不放这里**，而是由
+    data_sources.data_root() 统一管理，保证与网页版共用一份。
+    日志目录沿用旧名 AStockDashboard，避免既有日志与 Windows 自检路径失效。
+    """
     if sys.platform == "darwin":
         base = os.path.expanduser("~/Library/Application Support")
     elif sys.platform.startswith("win"):
@@ -174,7 +179,7 @@ def _selftest() -> int:
         lines.append(s)
 
     out("=" * 62)
-    out("  A股实时看盘 · 环境自检")
+    out("  股票交易工作台 · 环境自检")
     out("=" * 62)
 
     out("[1] 运行环境")
@@ -315,7 +320,7 @@ def _selftest() -> int:
 
 def main() -> None:
     import argparse
-    ap = argparse.ArgumentParser(description="A股实时看盘桌面应用")
+    ap = argparse.ArgumentParser(description="股票交易工作台 桌面应用")
     ap.add_argument("--port", type=int, default=8770, help="后端端口，0=自动分配")
     ap.add_argument("--headless", action="store_true",
                     help="不开窗口，只跑后端（用于服务器部署 / 自动化验证）")
@@ -342,17 +347,54 @@ def main() -> None:
         print("=" * 62)
         raise SystemExit(1)
 
+    # 顶部 macOS 菜单栏本地化配置（仅 GUI 模式生效）
+    # pywebview 6.x 在 macOS 上默认生成英文 Edit / View 菜单，且「关于/隐藏/退出」
+    # 也是英文。这里：① 关掉默认 Edit/View；② 把保留的应用菜单项全部汉化。
+    # 放在 GUI 分支里，headless 模式不导入 webview、不受影响。
+    zh_localization = {
+        "global.quitConfirmation": "确定要退出吗？",
+        "global.ok": "确定",
+        "global.quit": "退出",
+        "global.cancel": "取消",
+        "global.saveFile": "保存文件",
+        "cocoa.menu.about": "关于",
+        "cocoa.menu.services": "服务",
+        "cocoa.menu.view": "视图",
+        "cocoa.menu.edit": "编辑",
+        "cocoa.menu.hide": "隐藏",
+        "cocoa.menu.hideOthers": "隐藏其他",
+        "cocoa.menu.showAll": "显示全部",
+        "cocoa.menu.quit": "退出",
+        "cocoa.menu.fullscreen": "进入全屏",
+        "cocoa.menu.cut": "剪切",
+        "cocoa.menu.copy": "复制",
+        "cocoa.menu.paste": "粘贴",
+        "cocoa.menu.selectAll": "全选",
+        "windows.fileFilter.allFiles": "所有文件",
+        "windows.fileFilter.otherFiles": "其他文件类型",
+        "linux.openFile": "打开文件",
+        "linux.openFiles": "打开多个文件",
+        "linux.openFolder": "打开文件夹",
+    }
+
     if not args.headless:
         import webview  # 延迟导入，无 GUI 环境下也能 import 本模块做测试
+        # 隐藏 pywebview 自动生成的 Edit / View 菜单（顶部只留应用菜单）
+        try:
+            webview.settings["SHOW_DEFAULT_MENUS"] = False
+        except Exception as _e:
+            _log("警告：无法关闭默认菜单：%s" % str(_e)[:60])
 
     import server as S
     import data_sources as ds
 
-    # 路径：data_sources 已内置打包环境检测（BASE_DIR→解包目录，CACHE_DIR→用户数据目录），
-    # 这里只做兜底修正，避免开发态与打包态行为不一致。
+    # 路径：data_sources 已内置打包环境检测（BASE_DIR→解包目录，
+    # CACHE_DIR→data_root() 统一用户数据目录，并在 import 时迁移旧 .cache）。
+    # 这里只兜底修正资源根目录，**不要再覆盖 ds.CACHE_DIR**：
+    # 旧版曾强制指向 AStockDashboard/.cache，导致打包版读不到网页版写入的
+    # 复盘快照 / 笔记 / 自选，两版数据各自孤立。
     if getattr(sys, "frozen", False):
         ds.BASE_DIR = _resource_root()
-        ds.CACHE_DIR = os.path.join(_user_data_dir(), ".cache")
         os.makedirs(ds.CACHE_DIR, exist_ok=True)
 
     port = pick_port(args.port)
@@ -405,12 +447,13 @@ def main() -> None:
         return
 
     window = webview.create_window(
-        "A股实时看盘看板",
+        "股票交易工作台",
         page_url,
         width=1600, height=1000,
         min_size=(1200, 800),
         confirm_close=False,
         on_top=False,
+        localization=zh_localization,
     )
 
     # pywebview 6.x 用事件订阅模型：webview.start() 不接受 on_closed 参数，

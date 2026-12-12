@@ -1,6 +1,6 @@
 @echo off
 REM ============================================================
-REM A股实时看盘 —— 桌面版启动脚本（Windows，开发态）
+REM 股票交易工作台 —— 桌面版启动脚本（Windows，开发态）
 REM
 REM   start.bat              开发模式：开 GUI 窗口
 REM   start.bat --headless   纯后端模式，不开窗口

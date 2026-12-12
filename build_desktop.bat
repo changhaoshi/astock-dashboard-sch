@@ -1,6 +1,6 @@
 @echo off
 REM ============================================================
-REM A股实时看盘 —— 桌面版一键打包脚本（Windows）
+REM 股票交易工作台 —— 桌面版一键打包脚本（Windows）
 REM
 REM   build_desktop.bat           打包
 REM   build_desktop.bat --run     打包并立即启动

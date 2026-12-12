@@ -44,9 +44,20 @@ def backfill(days: int = DAYS, verbose: bool = True) -> dict:
     series = data["series"]
     candidates = ds.recent_trade_dates(days)
 
+    today = ds.resolve_trade_date()
+
     # 从远到近回填，命中率与缓存友好
     added = 0
     for d in reversed(candidates):
+        # 「今天」必须始终刷新为最新值（盘中涨停/跌停数持续变化），
+        # 不能像历史日期那样跳过 —— 否则柱状图里当日数据停留在早盘快照。
+        if d == today:
+            z, dt = ds.fetch_pool_counts(d)
+            if z or dt:
+                series[d] = {"zt": z, "dt": dt}
+                if verbose:
+                    print("  %s  涨停=%-4s 跌停=%-4s（今日刷新）" % (d, z, dt))
+            continue
         if d in series:
             if verbose:
                 print("  %s 已有，跳过" % d)
